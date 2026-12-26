@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Outfit", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: var(--font-sans);
+    background-color: #081520;
+    color: #f1f6f9;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+
+/* Custom sleek game scrollbars */
+.game-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.game-scroll::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 3px;
+}
+.game-scroll::-webkit-scrollbar-thumb {
+  background: rgba(244, 185, 66, 0.45);
+  border-radius: 3px;
+}
+.game-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(244, 185, 66, 0.72);
+}
+
+/* Subtle floating title motion */
+@keyframes floatLogo {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes revealUp {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.logo-float {
+  animation: floatLogo 4.2s ease-in-out infinite;
+}
+
+.reveal-up {
+  animation: revealUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logo-float,
+  .reveal-up {
+    animation: none !important;
+  }
+}

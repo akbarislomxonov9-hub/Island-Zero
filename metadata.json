@@ -1,0 +1,6 @@
+{
+  "name": "ISLAND ZERO",
+  "description": "The Island Is Yours. Survive Your Story. A stylized Cartoon 3D open-world tropical survival game with crafting, building, quests, wildlife, weather, and exploration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

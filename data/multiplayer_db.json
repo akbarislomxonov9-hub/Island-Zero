@@ -1,0 +1,38 @@
+{
+  "profiles": {},
+  "friendRequests": [],
+  "worlds": {},
+  "reports": [],
+  "activityLogs": [
+    {
+      "id": "log_1798277966799_886ae9",
+      "worldId": "KDJSHY",
+      "actorId": "p_785d81124b0d",
+      "action": "world:created",
+      "detail": "ExpSmokeWorld",
+      "createdAt": 1798277966799
+    }
+  ],
+  "adminConfig": {
+    "xpRewards": {
+      "region_discover": 50,
+      "quest_complete": 100,
+      "discovery_found": 25,
+      "puzzle_solved": 75,
+      "item_craft": 10,
+      "building_placed": 20,
+      "resource_collect": 5,
+      "coop_quest": 80,
+      "mp_session": 40,
+      "friend_added": 30,
+      "wildlife_found": 20,
+      "playtime_tick": 5
+    },
+    "achievementBonusCoins": 0,
+    "activeEventId": "winter_island_2026",
+    "eventOverrides": {},
+    "priceMultiplier": 1,
+    "leaderboardResetVersion": 1
+  },
+  "adminLogs": []
+}
