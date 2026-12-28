@@ -112,7 +112,7 @@ function calcMaxOxygen(gear: DivingGearId[]): number {
 const initGear: DivingGearId[] = Array.isArray(initial.divingGear) ? initial.divingGear : [];
 
 export const useExpansionStore = create<ExpansionStoreState>((set, get) => ({
-  activeZone: initial.activeZone || 'main_island',
+  activeZone: 'main_island',
   discoveredZones:
     Array.isArray(initial.discoveredZones) && initial.discoveredZones.length > 0
       ? Array.from(new Set(['main_island', ...initial.discoveredZones]))

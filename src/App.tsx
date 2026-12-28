@@ -349,6 +349,7 @@ export default function App() {
       {boatYardOpen && mode === 'playing' && (
         <BoatYardModal
           onSpawnActiveBoat={() => engineRef.current?.boardActiveBoat()}
+          onRefreshMooredBoat={() => engineRef.current?.refreshMooredBoat()}
           onClose={() => setBoatYardOpen(false)}
         />
       )}

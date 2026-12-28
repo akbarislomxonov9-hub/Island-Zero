@@ -458,7 +458,8 @@ export interface InteractPrompt {
     | 'discovery'
     | 'radio'
     | 'puzzle'
-    | 'expansion_node';
+    | 'expansion_node'
+    | 'board_boat';
   canCustomize?: boolean;
 }
 

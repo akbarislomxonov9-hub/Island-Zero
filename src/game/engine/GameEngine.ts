@@ -127,8 +127,9 @@ export class GameEngine {
   private expansionCache = new Map<WorldZoneId, IslandSceneHandle>();
   private activeExpansionScene: IslandSceneHandle | null = null;
   private activeBoatHandle: BoatMeshHandle | null = null;
-  private boatX = 10;
-  private boatZ = 75;
+  private diveLamp: THREE.PointLight | null = null;
+  private boatX = 8;
+  private boatZ = 76;
   private boatYaw = 0;
   private boatSpeed = 0;
   private verticalSwimInput: -1 | 0 | 1 = 0;
@@ -278,6 +279,14 @@ export class GameEngine {
     this.character.root.position.set(this.px, this.py, this.pz);
     this.character.root.rotation.y = this.playerYaw;
     this.scene.add(this.character.root);
+
+    // Real underwater diving headlamp (activated when player crafts underwater_light)
+    this.diveLamp = new THREE.PointLight('#7dd3fc', 0, 26);
+    this.diveLamp.position.set(0, 1.5, 0.9);
+    this.character.root.add(this.diveLamp);
+
+    // Spawn the player's real moored boat waiting along Sunny Beach
+    this.refreshMooredBoat();
 
     this.audio.applySettings(settings);
 
@@ -627,11 +636,18 @@ export class GameEngine {
       def.waterShallow,
       zone === 'volcanic_island' ? 1.35 : zone === 'frozen_island' ? 1.15 : 1.0
     );
-    if (this.scene.fog instanceof THREE.FogExp2) {
-      this.scene.fog.color.set(def.fogColor);
-      this.scene.fog.density = def.fogDensity;
-    } else if (this.scene.fog instanceof THREE.Fog) {
-      this.scene.fog.color.set(def.fogColor);
+    if (zone === 'main_island') {
+      this.env.setBiomeOverride(null);
+    } else {
+      this.env.setBiomeOverride({
+        top: def.skyTop,
+        horizon: def.skyHorizon,
+        fogColor: def.fogColor,
+        fogDensity: def.fogDensity,
+        hideClouds: zone === 'underwater',
+        hideRain: zone === 'underwater' || zone === 'frozen_island' || zone === 'volcanic_island' || zone === 'sky_island',
+        hideFireflies: zone === 'underwater',
+      });
     }
     this.scene.background = new THREE.Color(def.skyHorizon);
   }
@@ -755,6 +771,7 @@ export class GameEngine {
     }
 
     this.applyZoneEnvironment(zone);
+    this.refreshMooredBoat();
     this.vx = 0;
     this.vz = 0;
     this.grounded = zone !== 'underwater';
@@ -794,6 +811,31 @@ export class GameEngine {
     this.travelToZone('main_island');
   }
 
+  public refreshMooredBoat(): void {
+    const exp = useExpansionStore.getState();
+    if (this.activeBoatHandle) {
+      this.scene.remove(this.activeBoatHandle.group);
+      this.activeBoatHandle.dispose();
+      this.activeBoatHandle = null;
+    }
+    if (this.activeZone === 'underwater' || this.activeZone === 'sky_island') return;
+    const boat = exp.ownedBoats.find((b) => b.id === exp.activeBoatId) || exp.ownedBoats[0];
+    if (!boat) return;
+    this.activeBoatHandle = createBoatMesh(boat.type, boat.customization);
+    if (boat.zone === this.activeZone && Number.isFinite(boat.x) && Number.isFinite(boat.z)) {
+      this.boatX = boat.x;
+      this.boatZ = boat.z;
+      this.boatYaw = boat.yaw || 0;
+    } else {
+      this.boatX = this.activeZone === 'main_island' ? 8 : 0;
+      this.boatZ = this.activeZone === 'main_island' ? 76 : 44;
+      this.boatYaw = 0;
+    }
+    this.activeBoatHandle.group.position.set(this.boatX, WATER_LEVEL + 0.14, this.boatZ);
+    this.activeBoatHandle.group.rotation.y = this.boatYaw;
+    this.scene.add(this.activeBoatHandle.group);
+  }
+
   public boardActiveBoat(): void {
     const exp = useExpansionStore.getState();
     const gStore = useGameStore.getState();
@@ -810,19 +852,10 @@ export class GameEngine {
       gStore.pushToast(lang === 'uz' ? 'Avval qayiq yasang!' : 'Craft a boat first!', 'warning');
       return;
     }
-    if (this.activeBoatHandle) {
-      this.scene.remove(this.activeBoatHandle.group);
-      this.activeBoatHandle.dispose();
-      this.activeBoatHandle = null;
+    if (!this.activeBoatHandle) {
+      this.refreshMooredBoat();
     }
-    this.activeBoatHandle = createBoatMesh(boat.type, boat.customization);
-    this.scene.add(this.activeBoatHandle.group);
-
-    this.boatX = this.activeZone === 'main_island' ? 8 : 0;
-    this.boatZ = this.activeZone === 'main_island' ? 76 : 42;
-    this.boatYaw = 0;
     this.boatSpeed = 0;
-    this.activeBoatHandle.group.position.set(this.boatX, WATER_LEVEL + 0.12, this.boatZ);
     this.px = this.boatX;
     this.pz = this.boatZ;
     this.py = WATER_LEVEL + 1.05;
@@ -846,18 +879,15 @@ export class GameEngine {
     const exp = useExpansionStore.getState();
     if (!exp.pilotingBoat) return;
     exp.setPilotingBoat(false, 0);
-    if (this.activeBoatHandle) {
-      exp.updateBoatTransform(
-        exp.activeBoatId || '',
-        this.boatX,
-        this.boatZ,
-        this.boatYaw,
-        this.activeZone
-      );
-      this.scene.remove(this.activeBoatHandle.group);
-      this.activeBoatHandle.dispose();
-      this.activeBoatHandle = null;
-    }
+    this.boatSpeed = 0;
+    // Keep the real 3D boat physically moored where the player parked it
+    exp.updateBoatTransform(
+      exp.activeBoatId || '',
+      this.boatX,
+      this.boatZ,
+      this.boatYaw,
+      this.activeZone
+    );
     if (this.activeZone === 'main_island') {
       this.px = BEACH_SPAWN.x;
       this.pz = BEACH_SPAWN.z;
@@ -935,6 +965,11 @@ export class GameEngine {
     if (this.collectCooldown > 0) return;
     if (!this.currentPrompt) return;
     const lang = store.settings.language;
+
+    if (this.currentPrompt.type === 'board_boat') {
+      this.boardActiveBoat();
+      return;
+    }
 
     if (this.currentPrompt.type === 'expansion_node' && this.activeExpansionScene && this.lastPromptTargetId) {
       const node = this.activeExpansionScene.nodes.find((n) => n.id === this.lastPromptTargetId);
@@ -1771,7 +1806,8 @@ export class GameEngine {
       !this.isSwimming &&
       this.stats.stamina > 6;
 
-    const maxSpeed = this.isSwimming ? 4.4 : wantsRun ? 10.2 : 6.0;
+    const finsBoost = exp.divingGear.includes('diving_fins') ? 1.45 : 1.0;
+    const maxSpeed = this.isSwimming ? 4.4 * finsBoost : wantsRun ? 10.2 : 6.0;
     const accel = this.grounded ? 14 : 6;
     this.vx = THREE.MathUtils.damp(this.vx, _moveDir.x * maxSpeed, accel, dt);
     this.vz = THREE.MathUtils.damp(this.vz, _moveDir.z * maxSpeed, accel, dt);
@@ -1996,6 +2032,16 @@ export class GameEngine {
     this.character.root.rotation.y = this.playerYaw;
     this.character.updateAnimation(anim, dt, horizSpeed, this.elapsed);
 
+    // Real diving headlamp glow when player owns underwater_light
+    if (this.diveLamp) {
+      const targetLamp =
+        (this.activeZone === 'underwater' || this.isSwimming) &&
+        exp.divingGear.includes('underwater_light')
+          ? 24
+          : 0;
+      this.diveLamp.intensity = THREE.MathUtils.damp(this.diveLamp.intensity, targetLamp, 6, dt);
+    }
+
     if (useMpStore.getState().inMultiplayerWorld) {
       mpClient.sendMove(this.px, this.py, this.pz, this.playerYaw, anim);
     }
@@ -2021,6 +2067,29 @@ export class GameEngine {
     let bestDist = 4.4;
     let prompt: InteractPrompt | null = null;
     let bestId: string | null = null;
+
+    // Shoreline boarding prompt for the real moored 3D boat
+    const expState = useExpansionStore.getState();
+    if (
+      this.activeBoatHandle &&
+      !expState.pilotingBoat &&
+      this.activeZone !== 'underwater' &&
+      this.activeZone !== 'sky_island'
+    ) {
+      const dBoat = Math.hypot(this.px - this.boatX, this.pz - this.boatZ);
+      if (dBoat < 6.4) {
+        const b = expState.ownedBoats.find((it) => it.id === expState.activeBoatId) || expState.ownedBoats[0];
+        bestDist = dBoat;
+        bestId = 'moored_boat';
+        prompt = {
+          id: 'moored_boat',
+          title: b?.customization.name || (lang === 'uz' ? 'Qayiq' : 'Boat'),
+          subtitle: lang === 'uz' ? 'Qayiqqa chiqish va suzish' : 'Board & sail',
+          key: 'E',
+          type: 'board_boat',
+        };
+      }
+    }
 
     // Non-main expansion island / underwater resource nodes
     if (this.activeZone !== 'main_island' && this.activeExpansionScene) {
@@ -2574,12 +2643,14 @@ export class GameEngine {
         lwState.activeEvent === 'shooting_star'
       );
       this.water.update(this.elapsed, dt, envState.skyBrightness, activeWeather === 'rainy');
-      if (this.activeZone !== 'main_island') {
-        const zDef = getIslandById(this.activeZone);
-        if (this.scene.fog instanceof THREE.FogExp2) {
-          this.scene.fog.color.set(zDef.fogColor);
-          this.scene.fog.density = zDef.fogDensity;
+      if (this.activeBoatHandle) {
+        const expTick = useExpansionStore.getState();
+        if (!expTick.pilotingBoat) {
+          this.activeBoatHandle.group.position.y =
+            WATER_LEVEL + 0.14 + Math.sin(this.elapsed * 1.9 + this.boatX * 0.1) * 0.1;
+          this.activeBoatHandle.group.rotation.z = Math.cos(this.elapsed * 1.3) * 0.028;
         }
+        this.activeBoatHandle.update(this.elapsed, dt, expTick.pilotingBoat ? Math.abs(this.boatSpeed) : 0);
       }
       if (this.activeExpansionScene) {
         this.activeExpansionScene.update(this.elapsed, dt);

@@ -2,12 +2,23 @@ import * as THREE from 'three';
 import type { DensityLevel, RegionId, TimePhase, WeatherType } from '../types';
 import { DARK_JUNGLE_CENTER } from '../world/terrain';
 
+export interface BiomeAtmosphereOverride {
+  top: string;
+  horizon: string;
+  fogColor: string;
+  fogDensity: number;
+  hideClouds?: boolean;
+  hideRain?: boolean;
+  hideFireflies?: boolean;
+}
+
 export interface EnvironmentSystem {
   group: THREE.Group;
   sunLight: THREE.DirectionalLight;
   hemiLight: THREE.HemisphereLight;
   fillLight: THREE.DirectionalLight;
   setQuality: (weatherQ: DensityLevel, particleQ: DensityLevel) => void;
+  setBiomeOverride: (override: BiomeAtmosphereOverride | null) => void;
   update: (
     timeOfDay: number,
     weather: WeatherType,
@@ -256,6 +267,19 @@ export function createEnvironmentSystem(scene: THREE.Scene, shadowsEnabled: bool
   let particleQuality: DensityLevel = 'high';
   let starProgress = 0;
 
+  let biomeOverride: BiomeAtmosphereOverride | null = null;
+  const _ovTop = new THREE.Color();
+  const _ovHor = new THREE.Color();
+  const _ovFog = new THREE.Color();
+
+  const setBiomeOverride = (override: BiomeAtmosphereOverride | null) => {
+    biomeOverride = override;
+    const showClouds = !override?.hideClouds;
+    for (const cl of clouds) cl.mesh.visible = showClouds;
+    if (override?.hideRain) rainPoints.visible = false;
+    if (override?.hideFireflies) ffMat.opacity = 0;
+  };
+
   const setQuality = (wQ: DensityLevel, pQ: DensityLevel) => {
     weatherQuality = wQ;
     particleQuality = pQ;
@@ -359,16 +383,32 @@ export function createEnvironmentSystem(scene: THREE.Scene, shadowsEnabled: bool
     else if (region === 'mountain_peak') fogDensity += 0.0018;
     else if (phase === 'morning' && weather !== 'rainy') fogDensity += 0.0012;
 
-    skyUniforms.uTopColor.value.copy(cTop);
-    skyUniforms.uHorizonColor.value.copy(cHor);
-    skyUniforms.uSunColor.value.copy(cSun);
+    if (biomeOverride) {
+      _ovTop.set(biomeOverride.top);
+      _ovHor.set(biomeOverride.horizon);
+      _ovFog.set(biomeOverride.fogColor);
+      cTop.copy(_ovTop);
+      cHor.copy(_ovHor);
+      fogDensity = biomeOverride.fogDensity;
+      skyUniforms.uTopColor.value.copy(cTop);
+      skyUniforms.uHorizonColor.value.copy(cHor);
+      skyUniforms.uSunColor.value.copy(cSun);
+      if (scene.fog instanceof THREE.FogExp2) {
+        scene.fog.color.copy(_ovFog);
+        scene.fog.density = THREE.MathUtils.damp(scene.fog.density, fogDensity, 2.5, dt);
+      }
+    } else {
+      skyUniforms.uTopColor.value.copy(cTop);
+      skyUniforms.uHorizonColor.value.copy(cHor);
+      skyUniforms.uSunColor.value.copy(cSun);
 
-    if (scene.fog instanceof THREE.FogExp2) {
-      scene.fog.color.copy(cHor);
-      scene.fog.density = THREE.MathUtils.damp(scene.fog.density, fogDensity, 1.0, dt);
+      if (scene.fog instanceof THREE.FogExp2) {
+        scene.fog.color.copy(cHor);
+        scene.fog.density = THREE.MathUtils.damp(scene.fog.density, fogDensity, 1.0, dt);
+      }
     }
 
-    const dayFactor = THREE.MathUtils.clamp((sunY + 0.15) / 0.55, 0, 1);
+    const dayFactor = biomeOverride?.hideClouds ? 0.65 : THREE.MathUtils.clamp((sunY + 0.15) / 0.55, 0, 1);
     sunLight.intensity = (0.28 + dayFactor * 1.9) * weatherDim;
     sunLight.color.copy(cSun);
     hemiLight.intensity = (0.38 + dayFactor * 0.62) * weatherDim;
@@ -386,9 +426,9 @@ export function createEnvironmentSystem(scene: THREE.Scene, shadowsEnabled: bool
     }
 
     // Stars & fireflies
-    const nightAmt = 1 - dayFactor;
-    starMat.opacity = nightAmt * (weather === 'rainy' || weather === 'cloudy' ? 0.25 : 0.9);
-    ffMat.opacity = Math.max(nightAmt * 0.85, 0.22);
+    const nightAmt = biomeOverride?.hideClouds ? 0 : 1 - dayFactor;
+    starMat.opacity = biomeOverride?.hideClouds ? 0 : nightAmt * (weather === 'rainy' || weather === 'cloudy' ? 0.25 : 0.9);
+    ffMat.opacity = biomeOverride?.hideFireflies ? 0 : Math.max(nightAmt * 0.85, 0.22);
 
     const ffAttr = ffGeo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < ffCount; i++) {
@@ -399,9 +439,16 @@ export function createEnvironmentSystem(scene: THREE.Scene, shadowsEnabled: bool
     ffAttr.needsUpdate = true;
 
     // Rain animation (with wind slant & particle quality)
-    const targetRainOp = weather === 'rainy' && weatherQuality !== 'low' ? (particleQuality === 'high' ? 0.72 : 0.48) : weather === 'rainy' ? 0.38 : 0;
+    const targetRainOp =
+      !biomeOverride?.hideRain && weather === 'rainy' && weatherQuality !== 'low'
+        ? particleQuality === 'high'
+          ? 0.72
+          : 0.48
+        : !biomeOverride?.hideRain && weather === 'rainy'
+          ? 0.38
+          : 0;
     rainMat.opacity = THREE.MathUtils.damp(rainMat.opacity, targetRainOp, 1.8, dt);
-    rainPoints.visible = rainMat.opacity > 0.02;
+    rainPoints.visible = !biomeOverride?.hideRain && rainMat.opacity > 0.02;
     if (rainPoints.visible) {
       rainPoints.position.set(playerPos.x, Math.max(0, playerPos.y - 4), playerPos.z);
       const rAttr = rainGeo.attributes.position as THREE.BufferAttribute;
@@ -463,5 +510,5 @@ export function createEnvironmentSystem(scene: THREE.Scene, shadowsEnabled: bool
     cloudMat.dispose();
   };
 
-  return { group, sunLight, hemiLight, fillLight, setQuality, update, dispose };
+  return { group, sunLight, hemiLight, fillLight, setQuality, setBiomeOverride, update, dispose };
 }
